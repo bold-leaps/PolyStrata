@@ -2162,9 +2162,11 @@ std::unique_ptr<Engine> Engine::open(const Options& o) {
         throw std::runtime_error("--attn-requant, --loop-bf16, --loopcd-hidden and --prompt-int8 / --no-prompt-int8 are Inkling 2's; this is a '" + name + "' model");
     if (!std::isfinite(o.loopcd_hidden) || o.loopcd_hidden < 0.f || o.loopcd_hidden > 1.f)
         throw std::runtime_error("--loopcd-hidden must be between 0 and 1");
-    if (o.expert_gpu >= 0 && (!inkling || !o.layer_split.empty()))
-        throw std::runtime_error("--expert-gpu is Inkling 2's, on one card beside it (no --layer-split); this is a '" +
-                                 name + "' model");
+    if (o.expert_gpu >= 0 && (!inkling && name != "glm5-next" && name != "glm5next"))
+        throw std::runtime_error("--expert-gpu is supported for Inkling 2 and GLM 5.3 Flash; this is a '" + name +
+                                 "' model");
+    if (o.expert_gpu >= 0 && !o.layer_split.empty())
+        throw std::runtime_error("--expert-gpu cannot be combined with --layer-split");
     if (!o.attn_requant.empty() && o.attn_requant != "q4_0" && o.attn_requant != "q5_0" &&
         o.attn_requant != "iq4_nl" && o.attn_requant != "q5_k" && o.attn_requant != "q6_k")
         throw std::runtime_error("--attn-requant takes q4_0, q5_0, q5_k, q6_k or iq4_nl");

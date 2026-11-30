@@ -139,8 +139,8 @@ struct Options {
                                   ///< before it picks its experts; their weights stay the router's own
                                   ///< (--cache-bias, qwen35moe and inkling2_loop, route_cached()); 0: the router's own
                                   ///< picks
-    int expert_gpu = -1;          ///< Inkling 2: a second CUDA device (this process's number) for the routed experts
-                                  ///< the first card has no room for (--expert-gpu, expert_card.hpp); -1: none
+    int expert_gpu = -1;          ///< a second CUDA device for routed experts the first card has no room for
+                                  ///< (--expert-gpu; --peer-device is a GLM-compatible alias); -1: none
     int expert_gpu_reserve_mib = -1;   ///< VRAM that card keeps free beside them (--expert-gpu-reserve-mib); -1: 512
     std::string layer_split;      ///< the layers across the CUDA devices this process sees, in their order: "auto"
                                   ///< (by each card's free VRAM) or the first layer of each later card ("20,30");
