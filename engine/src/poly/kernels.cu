@@ -43,6 +43,11 @@ constexpr int KDA_TERMS = 16, KDA_COLUMNS = 16;   // kda_state_kernel: a thread'
 // the indexer: a key's values; idx_score_kernel's keys a tile and tokens a block; idx_select_kernel's threads
 constexpr int IDX_DIM = 128, IDX_TILE = 32, IDX_WARPS = 8, IDX_SELECT = 1024;
 
+void launch_ck(const char* what) {
+    const cudaError_t e = cudaGetLastError();
+    if (e != cudaSuccess) throw std::runtime_error(std::string(what) + ": " + cudaGetErrorString(e));
+}
+
 __device__ __forceinline__ float warp_sum(float x) {
 #pragma unroll
     for (int o = WARP / 2; o > 0; o >>= 1) x += __shfl_xor_sync(0xffffffff, x, o, WARP);
@@ -1436,6 +1441,14 @@ __global__ void moe_sum_kernel(const float* __restrict__ x, const float* __restr
     float s = 0.0f;
     for (int k = 0; k < n_used; ++k) s += w[first + k] * x[(first + k) * n + i];
     acc[size_t(blockIdx.y) * n + i] += s;
+}
+
+__global__ void scatter_rows_kernel(const float* __restrict__ src, float* __restrict__ dst,
+                                    const int32_t* __restrict__ ids, int n, int width) {
+    const int i = blockIdx.x * blockDim.x + threadIdx.x;
+    if (i >= n * width) return;
+    const int row = i / width, col = i - row * width;
+    dst[(size_t) ids[row] * width + col] = src[i];
 }
 
 __global__ void add_bias_kernel(const float* __restrict__ b, float* __restrict__ acc, int n) {
@@ -3844,6 +3857,7 @@ void dsa_attend(void* blas, const float* q, const uint16_t* cache, const int32_t
         dsa_keys_kernel<<<dim3(grid(n_keys, KEY_BLOCK), c), 256, 0, cs(stream)>>>(
             (const half*) cache, sel, sel_stride, top_rows, kpool, (long long) pos, first, dense_rows, keys, rank,
             n_keys);
+        launch_ck("dsa keys");
         // score[head][key] = scale * (q[head] . keys[key]).  cuBLAS reads a buffer of rows as the transpose.
         blas_ck(cublasSgemmStridedBatched(h, CUBLAS_OP_T, CUBLAS_OP_N, n_keys, n_head, rank, &scale, keys, rank,
                                           key_n, q + size_t(first) * head, rank, head, &zero, score, n_keys,
@@ -3851,6 +3865,7 @@ void dsa_attend(void* blas, const float* q, const uint16_t* cache, const int32_t
                 "attention scores");
         dsa_softmax_kernel<<<dim3(n_head, c), 256, 0, cs(stream)>>>(score, n_keys, top_rows, kpool, (long long) pos,
                                                                    first, dense_rows);
+        launch_ck("dsa softmax");
         // out[head] = sum over the keys of score[head][key] * keys[key]
         blas_ck(cublasSgemmStridedBatched(h, CUBLAS_OP_N, CUBLAS_OP_N, rank, n_head, n_keys, &one, keys, rank, key_n,
                                           score, n_keys, score_n, &zero, out + size_t(first) * head, rank, head, c),
@@ -3885,6 +3900,7 @@ void idx_select(const float* score, int score_stride, int32_t* sel, int sel_stri
                 int64_t pos, int rows, void* stream) {
     idx_select_kernel<<<rows, IDX_SELECT, 2 * size_t(n_top) * sizeof(uint32_t), cs(stream)>>>(
         score, score_stride, sel, sel_stride, n_top, kpool, (long long) pos);
+    launch_ck("indexer selection");
 }
 
 void idx_score_batch(void* blas, const float* q, const float* w, const float* pool, float* score, int score_stride,
@@ -3903,6 +3919,7 @@ void idx_score_batch(void* blas, const float* q, const float* w, const float* po
         idx_weigh_kernel<<<dim3(grid(n_pool, 256), c), 256, 0, cs(stream)>>>(
             work, w + size_t(first) * n_head, score + size_t(first) * score_stride, score_stride, n_pool, n_head,
             kpool, (long long) pos + first, 1.0f / std::sqrt(float(dim) * float(n_head)));
+        launch_ck("indexer score weights");
     }
 }
 
@@ -4120,6 +4137,12 @@ void route_rows(const float* logits, int n_expert, int n_used, int rows, int gat
 
 void moe_sum(const float* x, const float* w, float* acc, int n, int n_used, int rows, void* stream) {
     moe_sum_kernel<<<dim3(grid(n, 256), rows), 256, 0, cs(stream)>>>(x, w, acc, n, n_used);
+}
+
+void scatter_rows(const float* src, float* dst, const int32_t* ids, int n, int width, void* stream) {
+    if (n < 0 || width < 1) throw std::invalid_argument("scatter_rows: invalid dimensions");
+    if (n == 0) return;
+    scatter_rows_kernel<<<grid(n * width, 256), 256, 0, cs(stream)>>>(src, dst, ids, n, width);
 }
 
 void add_bias(const float* b, float* acc, int n, int rows, void* stream) {

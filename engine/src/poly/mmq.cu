@@ -184,6 +184,15 @@ void Mmq::mul(const void* w, int type, int64_t w_rows, int64_t w_cols, size_t st
 
     auto& ctx = *(ggml_backend_cuda_context*) ctx_;
     const cudaStream_t s = (cudaStream_t) stream;
+    const cudaError_t before = cudaGetLastError();
+    if (before != cudaSuccess) {
+        throw std::runtime_error(std::string("mmq before product: ") + cudaGetErrorString(before) +
+                                 " type=" + std::to_string(type) + " w_rows=" + std::to_string(w_rows) +
+                                 " w_cols=" + std::to_string(w_cols) + " channels=" + std::to_string(n) +
+                                 " total_rows=" + std::to_string(total_rows) +
+                                 " max_rows=" + std::to_string(max_rows) +
+                                 " ld_dst=" + std::to_string(ld_dst));
+    }
     switch (t) {
 #define X(T) case GGML_TYPE_##T: mul_mat_q_case<GGML_TYPE_##T>(ctx, a, s); break;
         STRATA_POLY_MMQ_TYPES(X)
@@ -200,7 +209,15 @@ void Mmq::mul(const void* w, int type, int64_t w_rows, int64_t w_cols, size_t st
 #endif
         default: throw std::runtime_error("mmq: tensor type " + std::to_string(type) + " is not built");
     }
-    ck("mmq product");
+    const cudaError_t e = cudaGetLastError();
+    if (e != cudaSuccess) {
+        throw std::runtime_error(std::string("mmq product: ") + cudaGetErrorString(e) +
+                                 " type=" + std::to_string(type) + " w_rows=" + std::to_string(w_rows) +
+                                 " w_cols=" + std::to_string(w_cols) + " channels=" + std::to_string(n) +
+                                 " total_rows=" + std::to_string(total_rows) +
+                                 " max_rows=" + std::to_string(max_rows) +
+                                 " ld_dst=" + std::to_string(ld_dst));
+    }
 }
 
 }  // namespace strata::poly
