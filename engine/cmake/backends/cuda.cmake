@@ -18,7 +18,7 @@ macro(strata_cuda_toolchain)
   # a build with no option was an sm_75 build.  -DCMAKE_CUDA_ARCHITECTURES and the CUDAARCHS environment variable win.
   set(_strata_cuda_arch_defaulted OFF)
   if(NOT DEFINED CMAKE_CUDA_ARCHITECTURES AND NOT DEFINED ENV{CUDAARCHS})
-    set(CMAKE_CUDA_ARCHITECTURES 70 CACHE STRING "CUDA architectures")
+    set(CMAKE_CUDA_ARCHITECTURES 120 CACHE STRING "CUDA architectures")
     set(_strata_cuda_arch_defaulted ON)
   endif()
   enable_language(CUDA)
@@ -28,8 +28,7 @@ macro(strata_cuda_toolchain)
   option(STRATA_EXPERIMENTAL_SM60 "community build for Pascal sm_60 (#236)" OFF)
   if(_strata_cuda_arch_defaulted)
     # a recommendation, not a refusal: the release engine is built for 75;86;89;120, a hand build names its card
-    message(WARNING "Strata: CMAKE_CUDA_ARCHITECTURES was not set, so this build is for ${CMAKE_CUDA_ARCHITECTURES} only (sm_70 = V100). For another "
-                    "card pass it explicitly, for example 75 (RTX 20), 86 (RTX 30), 89 (RTX 40), or 120 (RTX 50).")
+    message(WARNING "Strata: CMAKE_CUDA_ARCHITECTURES was not set, so this build is for ${CMAKE_CUDA_ARCHITECTURES}; pass 70 explicitly for V100.")
   endif()
   set(_strata_cuda_below75 OFF)   # an architecture below sm_75 in the list (only with STRATA_EXPERIMENTAL_SM60): tests of sm_75+ device code are not built
   foreach(_a IN LISTS CMAKE_CUDA_ARCHITECTURES)

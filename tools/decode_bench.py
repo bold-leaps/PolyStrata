@@ -16,10 +16,10 @@ from pathlib import Path
 
 
 DEFAULT_FILES = (
-    "src/core/verify.cpp",
-    "src/core/mtp.cpp",
-    "src/kernels/cuda/verify_kernels.cu",
-    "src/kernels/cuda/elementwise.cu",
+    "engine/src/core/verify.cpp",
+    "engine/src/core/mtp.cpp",
+    "engine/src/kernels/cuda/verify_kernels.cu",
+    "engine/src/kernels/cuda/elementwise.cu",
 )
 
 
@@ -45,7 +45,7 @@ def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--url", default=os.environ.get("STRATA_URL", "http://10.60.30.37:8080"))
     ap.add_argument("--api-key", default=os.environ.get("STRATA_API_KEY"))
-    ap.add_argument("--model", default=os.environ.get("STRATA_MODEL", "qwen3.8-flash-next-iq3_s-volta-262k-split26-spec6-pf16k-mtp16k"))
+    ap.add_argument("--model", default=os.environ.get("STRATA_MODEL", "qwen3.8-flash-next-iq3_s-volta-262k-split26-spec3-pf16k-mtp16k"))
     ap.add_argument("--target-tokens", type=int, choices=(100000, 200000), required=True)
     ap.add_argument("--max-tokens", type=int, default=512)
     ap.add_argument("--source-root", type=Path, default=Path(__file__).resolve().parents[1])
